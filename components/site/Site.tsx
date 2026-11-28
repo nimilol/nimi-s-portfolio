@@ -49,7 +49,9 @@ export default function Site({ c }: { c: Content }) {
 
   return (
     <>
-      <div className="bg" aria-hidden="true" />
+      <div className="bg" aria-hidden="true">
+        <div className="ground" />
+      </div>
 
       <nav className="nav" aria-label="Sections">
         <a className="brand" href="#hero">
