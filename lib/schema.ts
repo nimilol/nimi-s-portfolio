@@ -25,14 +25,15 @@ export const TABLES = {
   motion_items: [
     { name: "title", label: "Title", type: "text" },
     { name: "image_path", label: "Image (16:9)", type: "image" },
-    { name: "video_path", label: "Video loop (optional, plays muted)", type: "video" },
-    { name: "link", label: "Link (optional)", type: "url" },
+    { name: "video_path", label: "Video (plays in the ring muted, with sound when opened)", type: "video" },
+    { name: "link", label: "Or a video link (optional)", type: "url", hint: "YouTube and Vimeo links play on the site. Other links open in a new tab." },
   ],
   videos: [
     { name: "title", label: "Title", type: "text" },
     { name: "length", label: "Length", type: "text", hint: "e.g. 02:45" },
     { name: "image_path", label: "Thumbnail (16:9)", type: "image" },
-    { name: "link", label: "Video link", type: "url" },
+    { name: "video_path", label: "Video file (plays on the site, up to 50 MB)", type: "video" },
+    { name: "link", label: "Or a video link", type: "url", hint: "YouTube and Vimeo links play on the site. Other links (like X) open in a new tab." },
   ],
   builds: [
     { name: "kind", label: "Kind", type: "text", hint: "website, agent, tool, project..." },

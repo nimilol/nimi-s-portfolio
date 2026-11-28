@@ -76,10 +76,79 @@ export function boot(opts: Opts): () => void {
   }, { threshold: 0.6 });
   statEls.forEach((n) => so.observe(n));
 
+  /* ---------- Viewer: the card a visitor picks opens slightly larger, with sound and full screen ---------- */
+  const viewer = $("#viewer"), viewerMedia = $("#viewerMedia"), viewerTitle = $("#viewerTitle");
+  const viewerOpenLink = $<HTMLAnchorElement>("#viewerOpen"), viewerFs = $<HTMLButtonElement>("#viewerFs"), viewerClose = $<HTMLButtonElement>("#viewerClose");
+  let viewerReturn: HTMLElement | null = null;
+  const viewerListeners: Array<(open: boolean) => void> = [];
+  const viewerIsOpen = () => !!viewer && !viewer.hidden;
+  function openViewer(card: HTMLElement) {
+    if (!viewer || !viewerMedia) return;
+    const kind = card.dataset.kind || "none", src = card.dataset.src || "", poster = card.dataset.poster || "", t = card.dataset.title || "";
+    viewerMedia.textContent = "";
+    viewerMedia.dataset.kind = kind;
+    let fsTarget: HTMLElement | null = null;
+    if (kind === "video") {
+      const v = el("video");
+      v.src = src; v.controls = true; v.autoplay = true; v.playsInline = true; v.preload = "auto";
+      if (poster) v.poster = poster;
+      v.setAttribute("aria-label", t);
+      viewerMedia.appendChild(v); fsTarget = v;
+      v.play().catch(() => {});
+    } else if (kind === "embed") {
+      const f = el("iframe");
+      f.src = src; f.title = t; f.allow = "autoplay; fullscreen; picture-in-picture; encrypted-media"; f.allowFullscreen = true;
+      f.referrerPolicy = "strict-origin-when-cross-origin";
+      viewerMedia.appendChild(f); fsTarget = f;
+    } else if (poster || kind === "image") {
+      const img = el("img"); img.src = kind === "image" ? src : poster; img.alt = t;
+      viewerMedia.appendChild(img); fsTarget = img;
+    } else {
+      viewerMedia.appendChild(el("span", "viewer-empty", kind === "link" ? "" : "Coming soon."));
+    }
+    if (viewerTitle) viewerTitle.textContent = t;
+    if (viewerOpenLink) {
+      viewerOpenLink.hidden = kind !== "link";
+      if (kind === "link") viewerOpenLink.href = src;
+    }
+    if (viewerFs) {
+      const canFs = !!fsTarget && (!!document.fullscreenEnabled || (fsTarget instanceof HTMLVideoElement && "webkitEnterFullscreen" in fsTarget));
+      viewerFs.hidden = !canFs;
+      viewerFs.onclick = () => {
+        if (!fsTarget) return;
+        if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+        if (fsTarget.requestFullscreen) fsTarget.requestFullscreen().catch(() => {});
+        else (fsTarget as HTMLVideoElement & { webkitEnterFullscreen?: () => void }).webkitEnterFullscreen?.();
+      };
+    }
+    viewerReturn = card;
+    viewer.hidden = false;
+    document.documentElement.classList.add("viewer-open");
+    viewerListeners.forEach((fn) => fn(true));
+    (kind === "link" && viewerOpenLink ? viewerOpenLink : viewerClose)?.focus({ preventScroll: true });
+  }
+  function closeViewer() {
+    if (!viewerIsOpen() || !viewer || !viewerMedia) return;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    viewerMedia.querySelectorAll("video").forEach((v) => v.pause());
+    viewerMedia.textContent = "";              // stops embeds and frees the video
+    viewer.hidden = true;
+    document.documentElement.classList.remove("viewer-open");
+    viewerListeners.forEach((fn) => fn(false));
+    try { viewerReturn?.focus({ preventScroll: true }); } catch {}
+  }
+  viewerClose?.addEventListener("click", closeViewer, sig);
+  viewer?.addEventListener("click", (e) => { if (e.target === viewer) closeViewer(); }, sig);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && viewerIsOpen()) { e.stopImmediatePropagation(); closeViewer(); } }, { signal: ac.signal, capture: true });
+  cleanups.push(() => { if (viewerIsOpen()) closeViewer(); });
+
   /* ---------- Rings ----------
+     Normal sections: nothing pins and the page scrolls straight through.
+     Each ring turns slowly on its own. Visitors drag/swipe it or use the arrows to browse
+     back and forth; it pauses while they do (and while hovered), then picks up again.
+     Tapping a side card swings it to the front; tapping the front card opens the viewer.
      Cards sit on a regular polygon so neighbours meet exactly at their edges:
-       radius = (cardSize / 2) / tan(PI / cardCount)
-     cardSize = card width for the Motion ring (turns around Y), card height for the Video wheel (turns around X). */
+       radius = (cardSize / 2) / tan(PI / cardCount)                                        */
   function makeRing(o: { ring: HTMLElement | null; sec: HTMLElement | null; stage: HTMLElement | null; axis: "x" | "y"; tilt: string }) {
     const { ring, sec, stage } = o;
     if (!ring || !sec || !stage) return;
@@ -89,15 +158,25 @@ export function boot(opts: Opts): () => void {
     if (!N) return;
     const vertical = o.axis === "x";
     const sgn = vertical ? 1 : -1;
-    let R = 0, step = 360, drift = 0, boost = 0, intro = 160, introStart: number | null = null, introDone = false;
-    let running = false, last = 0, lastY = window.scrollY;
+    const n = Math.max(N, 3);
+    const step = 360 / n;
+    const AUTO = 0.11;                         // cards per second when turning on its own
+    let R = 0, pos = 0, target: number | null = null, speed = AUTO;
+    let intro = 160, introStart: number | null = null, introDone = false;
+    let visible = false, running = false, last = 0;
+    let pausedUntil = 0, hovering = false, dragging = false, viewerOpen = false;
+    let front = -1;
+
+    const mod = (a: number, m: number) => ((a % m) + m) % m;
+    const posFor = (i: number) => {              // nearest pos that puts card i in front
+      const want = -sgn * i;
+      return pos + (((want - pos) % n) + n * 1.5) % n - n / 2;
+    };
 
     function layout() {
       const cs = getComputedStyle(ring!);
       const w = parseFloat(cs.width), hgt = parseFloat(cs.height);
       const size = vertical ? hgt : w;
-      const n = Math.max(N, 3);
-      step = 360 / n;
       R = size / 2 / Math.tan(Math.PI / n);
       ring!.dataset.radius = R.toFixed(3); ring!.dataset.size = size.toFixed(3); ring!.dataset.count = String(N);
       cards.forEach((c, i) => { c.style.transform = "rotate" + (vertical ? "X" : "Y") + "(" + i * step + "deg) translateZ(" + R + "px)"; });
@@ -109,30 +188,42 @@ export function boot(opts: Opts): () => void {
       wrap.style.transform = o.tilt + " scale3d(" + k.toFixed(4) + "," + k.toFixed(4) + "," + k.toFixed(4) + ")";
       draw();
     }
-    function progress() {
-      const r = sec!.getBoundingClientRect();
-      const span = Math.max(1, sec!.offsetHeight - window.innerHeight);
-      return clamp(-r.top / span, 0, 1);
-    }
     function draw() {
-      const p = progress();
-      const ang = sgn * (drift + intro + p * 240);
+      const ang = sgn * (pos * step + intro);
       ring!.style.transform = "translateZ(" + -R + "px) rotate" + (vertical ? "X" : "Y") + "(" + ang + "deg)";
+      let f = 0, best = -2;
       cards.forEach((c, i) => {
-        const a = (((i * step + ang) % 360) + 540) % 360 - 180;
+        const a = mod(i * step + ang + 180, 360) - 180;
         const cos = Math.cos((a * Math.PI) / 180);
-        const front = cos > 0;
-        c.style.opacity = (front ? 0.4 + 0.6 * Math.max(0, cos) : 0.2).toFixed(3);
-        c.classList.toggle("is-back", !front);
+        if (cos > best) { best = cos; f = i; }
+        const isFront = cos > 0;
+        c.style.opacity = (isFront ? 0.4 + 0.6 * Math.max(0, cos) : 0.2).toFixed(3);
+        c.classList.toggle("is-back", !isFront);
       });
+      if (f !== front) {
+        front = f;
+        cards.forEach((c, i) => {
+          const me = i === f;
+          c.classList.toggle("is-front", me);
+          c.tabIndex = me ? 0 : -1;
+          const v = c.querySelector("video");
+          if (v) { if (me && visible && !reduced.matches) v.play().catch(() => {}); else v.pause(); }
+        });
+      }
     }
+    function interact(ms = 3500) { pausedUntil = performance.now() + ms; speed = 0; start(); }
     function frame(now: number) {
       if (!running || dead) return;
       const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
-      const y = window.scrollY, v = Math.abs(y - lastY) / Math.max(dt, 0.001); lastY = y;
-      const targetBoost = (Math.min(v, 2600) / 2600) * 70;
-      boost += (targetBoost - boost) * Math.min(1, dt * 5);
-      drift += (6 + boost) * dt;
+      const hold = dragging || hovering || viewerOpen || now < pausedUntil;
+      if (target != null) {                                   // gliding to a chosen card
+        const d = target - pos;
+        pos += d * Math.min(1, dt * 9);
+        if (Math.abs(d) < 0.002) { pos = target; target = null; }
+      } else if (!hold && !reduced.matches) {                                     // turning on its own, easing back up to speed
+        speed += (AUTO - speed) * Math.min(1, dt * 1.5);
+        pos += speed * dt;
+      }
       if (introStart != null && !introDone) {
         const t = clamp((now - introStart) / 1800, 0, 1), e = 1 - Math.pow(1 - t, 3);
         intro = 160 * (1 - e); wrap.style.opacity = String(Math.min(1, e * 2.2));
@@ -141,24 +232,104 @@ export function boot(opts: Opts): () => void {
       draw();
       requestAnimationFrame(frame);
     }
-    function start() { if (running || reduced.matches || dead) return; running = true; last = performance.now(); lastY = window.scrollY; requestAnimationFrame(frame); }
+    function start() { if (running || dead || !visible) return; running = true; last = performance.now(); requestAnimationFrame(frame); }
     function stop() { running = false; }
-    function settle() { drift = -18; intro = 0; introDone = true; wrap.style.opacity = "1"; draw(); }
-    function begin() {
-      if (introStart != null) return;
-      introStart = performance.now();
-      if (reduced.matches) { settle(); return; }
-      start();
+    function settle() { intro = 0; introDone = true; wrap.style.opacity = "1"; draw(); }
+    function goTo(i: number) {
+      target = posFor(mod(i, N));
+      interact(5000);
+      if (reduced.matches) { pos = target; target = null; draw(); }
     }
+
+    /* Arrows */
+    $$<HTMLButtonElement>(".ring-btn", sec).forEach((b) => {
+      b.addEventListener("click", () => goTo(front + Number(b.dataset.dir)), sig);
+    });
+
+    /* Drag / swipe. Horizontal moves turn both rings; a mouse can also drag the video wheel up and down.
+       touch-action: pan-y keeps vertical swipes scrolling the page. */
+    let downX = 0, downY = 0, downPos = 0, moved = false, lastX = 0, lastT = 0, vel = 0, pid = -1, axisLock: "x" | "y" | null = null;
+    const pxPerCard = () => (parseFloat(getComputedStyle(ring).width) || 300) * 0.9;
+    stage.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      pid = e.pointerId; downX = lastX = e.clientX; downY = e.clientY; downPos = pos; lastT = performance.now();
+      moved = false; vel = 0; axisLock = null; target = null;
+    }, sig);
+    stage.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== pid) return;
+      const dx = e.clientX - downX, dy = e.clientY - downY;
+      if (!axisLock) {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        const mouseVertical = e.pointerType === "mouse" && vertical && Math.abs(dy) > Math.abs(dx);
+        axisLock = Math.abs(dx) >= Math.abs(dy) ? "x" : mouseVertical ? "y" : null;
+        if (!axisLock) { pid = -1; return; }                  // a vertical touch swipe: let the page scroll
+        moved = true; dragging = true; stage.classList.add("is-dragging");
+        try { stage.setPointerCapture(e.pointerId); } catch {}
+        speed = 0;
+      }
+      const d = axisLock === "x" ? dx : -dy;
+      pos = downPos + (sgn * d) / pxPerCard();
+      const now = performance.now(), cur = axisLock === "x" ? e.clientX : -e.clientY;
+      vel = (cur - lastX) / Math.max(1, now - lastT); lastX = cur; lastT = now;
+      draw();
+    }, sig);
+    const endDrag = (e: PointerEvent) => {
+      if (e.pointerId !== pid) return;
+      pid = -1;
+      if (dragging) {
+        dragging = false; stage.classList.remove("is-dragging");
+        const fling = (sgn * vel * 260) / pxPerCard();
+        target = Math.round(pos + clamp(fling, -2, 2));
+        interact(4000);
+      }
+    };
+    stage.addEventListener("pointerup", endDrag, sig);
+    stage.addEventListener("pointercancel", endDrag, sig);
+
+    /* Hover pauses (desktop only) so a card can be picked calmly. */
+    stage.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") { hovering = true; speed = 0; } }, sig);
+    stage.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { hovering = false; interact(1200); } }, sig);
+
+    /* Tap: a side card swings to the front, the front card opens. */
+    cards.forEach((c, i) => {
+      c.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (moved) { moved = false; return; }
+        if (c.classList.contains("is-back")) return;
+        if (i === front && target == null) openViewer(c);
+        else goTo(i);
+      }, sig);
+      c.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openViewer(c); }
+        else if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); goTo(front + 1); requestAnimationFrame(() => cards[front]?.focus({ preventScroll: true })); }
+        else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); goTo(front - 1); requestAnimationFrame(() => cards[front]?.focus({ preventScroll: true })); }
+      }, sig);
+      c.addEventListener("dragstart", (e) => e.preventDefault(), sig);
+    });
+    viewerListeners.push((open) => {
+      viewerOpen = open;
+      if (open) cards.forEach((c) => c.querySelector("video")?.pause());
+      else { interact(2500); front = -1; draw(); }
+    });
+
     layout();
     window.addEventListener("resize", layout, sig);
     fontsReady(layout);
-    window.addEventListener("scroll", () => { if (!running) draw(); }, passive);
-    observe((en) => { if (en[0].isIntersecting) start(); else stop(); }, { rootMargin: "200px 0px" }).observe(sec);
-    const io = observe((en) => { if (en[0].isIntersecting) { begin(); io.disconnect(); } }, { threshold: 0.3 });
+    observe((en) => {
+      visible = en[0].isIntersecting;
+      if (visible) { start(); front = -1; draw(); }
+      else { stop(); cards.forEach((c) => c.querySelector("video")?.pause()); }
+    }, { rootMargin: "120px 0px" }).observe(sec);
+    const io = observe((en) => {
+      if (!en[0].isIntersecting || introStart != null) return;
+      introStart = performance.now();
+      if (reduced.matches) settle();
+      io.disconnect();
+    }, { threshold: 0.3 });
     io.observe(stage);
-    reduced.addEventListener("change", () => { if (reduced.matches) { stop(); settle(); } else start(); }, sig);
-    if (reduced.matches) settle();
+    document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else start(); }, sig);
+    reduced.addEventListener("change", () => { if (reduced.matches) { speed = 0; settle(); } }, sig);
+    if (reduced.matches) { speed = 0; settle(); }
     cleanups.push(stop);
   }
   makeRing({ ring: $("#ring"), sec: $("#motion"), stage: $("#mStage"), axis: "y", tilt: "rotateX(-14deg)" });
@@ -487,7 +658,7 @@ export function boot(opts: Opts): () => void {
     if (popupDone()) { clearInterval(popTimer); return; }
     const now = performance.now();
     const total = visibleMs + (lastTick != null ? now - lastTick : 0);
-    if (total >= seconds * 1000 && panel.hidden) {
+    if (total >= seconds * 1000 && panel.hidden && !viewerIsOpen()) {
       clearInterval(popTimer);
       markPopupDone();
       showPopup();
