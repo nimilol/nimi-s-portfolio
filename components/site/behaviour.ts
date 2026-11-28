@@ -166,12 +166,23 @@ export function boot(opts: Opts): () => void {
     let visible = false, running = false, last = 0;
     let pausedUntil = 0, hovering = false, dragging = false, viewerOpen = false;
     let front = -1;
+    // Scroll-linked spin: the ring turns as its section passes through the screen (the page is never held),
+    // and spins faster while the visitor is scrolling. Shown angle = pos (drift, drag, arrows) + off (scroll).
+    const SCROLL_SPAN = 200 / step;            // cards turned over the section's whole pass through the screen
+    const BOOST_MAX = 70 / step;               // extra cards per second at a fast scroll
+    let off = -1, boost = 0, lastY = window.scrollY;
 
     const mod = (a: number, m: number) => ((a % m) + m) % m;
+    const shown = () => pos + Math.max(0, off);
     const posFor = (i: number) => {              // nearest pos that puts card i in front
-      const want = -sgn * i;
-      return pos + (((want - pos) % n) + n * 1.5) % n - n / 2;
+      const want = -sgn * i, cur = shown();
+      return pos + ((((want - cur) % n) + n * 1.5) % n) - n / 2;
     };
+    function scrollTarget() {
+      if (reduced.matches) return 0;
+      const r = sec!.getBoundingClientRect(), vh = window.innerHeight;
+      return clamp((vh - r.top) / (vh + r.height), 0, 1) * SCROLL_SPAN;
+    }
 
     function layout() {
       const cs = getComputedStyle(ring!);
@@ -189,7 +200,7 @@ export function boot(opts: Opts): () => void {
       draw();
     }
     function draw() {
-      const ang = sgn * (pos * step + intro);
+      const ang = sgn * (shown() * step + intro);
       ring!.style.transform = "translateZ(" + -R + "px) rotate" + (vertical ? "X" : "Y") + "(" + ang + "deg)";
       let f = 0, best = -2;
       cards.forEach((c, i) => {
@@ -216,13 +227,18 @@ export function boot(opts: Opts): () => void {
       if (!running || dead) return;
       const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
       const hold = dragging || hovering || viewerOpen || now < pausedUntil;
+      // scroll: follow the section's place on screen (smoothed), and measure how fast the page is moving
+      const st = scrollTarget();
+      off = off < 0 ? st : off + (st - off) * Math.min(1, dt * 10);
+      const y = window.scrollY, v = Math.abs(y - lastY) / Math.max(dt, 0.001); lastY = y;
+      boost += ((reduced.matches ? 0 : (Math.min(v, 2600) / 2600) * BOOST_MAX) - boost) * Math.min(1, dt * 4);
       if (target != null) {                                   // gliding to a chosen card
         const d = target - pos;
         pos += d * Math.min(1, dt * 9);
         if (Math.abs(d) < 0.002) { pos = target; target = null; }
-      } else if (!hold && !reduced.matches) {                                     // turning on its own, easing back up to speed
+      } else if (!hold && !reduced.matches) {                 // turning on its own, faster while the page scrolls
         speed += (AUTO - speed) * Math.min(1, dt * 1.5);
-        pos += speed * dt;
+        pos += (speed + boost) * dt;
       }
       if (introStart != null && !introDone) {
         const t = clamp((now - introStart) / 1800, 0, 1), e = 1 - Math.pow(1 - t, 3);
@@ -232,7 +248,7 @@ export function boot(opts: Opts): () => void {
       draw();
       requestAnimationFrame(frame);
     }
-    function start() { if (running || dead || !visible) return; running = true; last = performance.now(); requestAnimationFrame(frame); }
+    function start() { if (running || dead || !visible) return; running = true; last = performance.now(); lastY = window.scrollY; requestAnimationFrame(frame); }
     function stop() { running = false; }
     function settle() { intro = 0; introDone = true; wrap.style.opacity = "1"; draw(); }
     function goTo(i: number) {
@@ -246,29 +262,33 @@ export function boot(opts: Opts): () => void {
       b.addEventListener("click", () => goTo(front + Number(b.dataset.dir)), sig);
     });
 
-    /* Drag / swipe. Horizontal moves turn both rings; a mouse can also drag the video wheel up and down.
-       touch-action: pan-y keeps vertical swipes scrolling the page. */
+    /* Drag / swipe. Sideways moves turn both rings. The video wheel also follows up/down drags:
+       with a mouse anywhere on it, with a finger on a video card (those cards have touch-action: none).
+       A vertical swipe anywhere else (title, space around the wheel, the Motion ring) scrolls the page. */
     let downX = 0, downY = 0, downPos = 0, moved = false, lastX = 0, lastT = 0, vel = 0, pid = -1, axisLock: "x" | "y" | null = null;
+    let downOnCard = false;
     const pxPerCard = () => (parseFloat(getComputedStyle(ring).width) || 300) * 0.9;
+    const pxPerCardV = () => (parseFloat(getComputedStyle(ring).height) || 200) * 0.9;
     stage.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       pid = e.pointerId; downX = lastX = e.clientX; downY = e.clientY; downPos = pos; lastT = performance.now();
       moved = false; vel = 0; axisLock = null; target = null;
+      downOnCard = !!(e.target as Element | null)?.closest?.(".rc");
     }, sig);
     stage.addEventListener("pointermove", (e) => {
       if (e.pointerId !== pid) return;
       const dx = e.clientX - downX, dy = e.clientY - downY;
       if (!axisLock) {
         if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
-        const mouseVertical = e.pointerType === "mouse" && vertical && Math.abs(dy) > Math.abs(dx);
-        axisLock = Math.abs(dx) >= Math.abs(dy) ? "x" : mouseVertical ? "y" : null;
-        if (!axisLock) { pid = -1; return; }                  // a vertical touch swipe: let the page scroll
+        const canVertical = vertical && (e.pointerType === "mouse" || downOnCard);
+        axisLock = Math.abs(dx) >= Math.abs(dy) ? "x" : canVertical ? "y" : null;
+        if (!axisLock) { pid = -1; return; }                  // a vertical touch swipe off the cards: let the page scroll
         moved = true; dragging = true; stage.classList.add("is-dragging");
         try { stage.setPointerCapture(e.pointerId); } catch {}
         speed = 0;
       }
       const d = axisLock === "x" ? dx : -dy;
-      pos = downPos + (sgn * d) / pxPerCard();
+      pos = downPos + (sgn * d) / (axisLock === "x" ? pxPerCard() : pxPerCardV());
       const now = performance.now(), cur = axisLock === "x" ? e.clientX : -e.clientY;
       vel = (cur - lastX) / Math.max(1, now - lastT); lastX = cur; lastT = now;
       draw();
@@ -278,8 +298,10 @@ export function boot(opts: Opts): () => void {
       pid = -1;
       if (dragging) {
         dragging = false; stage.classList.remove("is-dragging");
-        const fling = (sgn * vel * 260) / pxPerCard();
-        target = Math.round(pos + clamp(fling, -2, 2));
+        const fling = (sgn * vel * 260) / (axisLock === "y" ? pxPerCardV() : pxPerCard());
+        // snap so a card faces the visitor: the shown position (drag + scroll) lands on a whole card
+        const o = Math.max(0, off);
+        target = Math.round(pos + o + clamp(fling, -2, 2)) - o;
         interact(4000);
       }
     };
@@ -319,7 +341,7 @@ export function boot(opts: Opts): () => void {
       visible = en[0].isIntersecting;
       if (visible) { start(); front = -1; draw(); }
       else { stop(); cards.forEach((c) => c.querySelector("video")?.pause()); }
-    }, { rootMargin: "120px 0px" }).observe(sec);
+    }, { rootMargin: "40% 0px" }).observe(sec);         // already turning as the section approaches
     const io = observe((en) => {
       if (!en[0].isIntersecting || introStart != null) return;
       introStart = performance.now();
