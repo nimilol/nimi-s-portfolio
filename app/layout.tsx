@@ -1,21 +1,33 @@
-import type { Metadata } from "next";
-import { Inter, Inter_Tight, JetBrains_Mono } from "next/font/google";
-import "./globals.css";
+import type { Metadata, Viewport } from "next";
+import { Bricolage_Grotesque, Instrument_Sans, JetBrains_Mono } from "next/font/google";
+import "./site.css";
 
-// Inter for body text, Inter Tight for big headings, JetBrains Mono for small spaced labels.
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
-const interTight = Inter_Tight({ variable: "--font-inter-tight", subsets: ["latin"] });
-const mono = JetBrains_Mono({ variable: "--font-jb-mono", subsets: ["latin"] });
+const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--f-display", weight: ["500", "700", "800"] });
+const body = Instrument_Sans({ subsets: ["latin"], variable: "--f-body", weight: ["400", "500", "600"] });
+const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--f-mono", weight: ["400", "500"] });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://nimi-portfolio.vercel.app"),
-  title: "nimi — ai, tech & crypto",
+  title: "Nimi",
   description: "Nimi writes about and builds with AI, tech and crypto.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#f1e5d0",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${interTight.variable} ${mono.variable} antialiased`}>
+    <html lang="en" className={`${display.variable} ${body.variable} ${mono.variable}`} suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `if(location.pathname==="/"&&(/type=recovery/.test(location.hash)||/[?&]code=/.test(location.search)))location.replace("/admin/reset"+location.search+location.hash);if(!matchMedia("(prefers-reduced-motion: reduce)").matches&&!location.pathname.startsWith("/admin"))document.documentElement.classList.add("js");`,
+          }}
+        />
+      </head>
       <body>{children}</body>
     </html>
   );

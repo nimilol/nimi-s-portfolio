@@ -1,83 +1,28 @@
-// Shared data shapes used by the public site and the admin panel.
-
-// Every section uses one "layout". The layout decides how it looks and which fields its items have.
-export type LayoutType =
-  | "hero"
-  | "about"
-  | "contact"
-  | "numbered"
-  | "stats"
-  | "cards"
-  | "links"
-  | "timeline"
-  | "logos"
-  | "circle-image"
-  | "circle-video"
-  | "text"
-  | "bullets";
-
-export type Section = {
-  id: string;
-  slug: string;
-  label: string | null; // small spaced label above the heading, e.g. "areas of focus"
-  title: string; // the big heading, e.g. "what i do." (can be empty)
-  subtitle: string | null;
-  variant: string | null; // showcases: "circle" or "stack"
-  layout_type: LayoutType;
-  sort_order: number;
-  is_hidden: boolean;
-  is_builtin: boolean;
-  show_in_nav: boolean;
-};
-
-export type Item = {
-  id: string;
-  section_id: string;
-  title: string;
-  description: string | null;
-  link_url: string | null;
-  media_path: string | null;
-  media_type: "image" | "video" | null;
-  thumb_path: string | null;
-  number_value: number | null;
-  number_suffix: string | null;
-  extra: Record<string, string | undefined>;
-  sort_order: number;
-  created_at?: string;
-};
+export type Row = { id: string; sort_order: number } & Record<string, unknown>;
 
 export type Settings = {
-  name: string; // top bar, footer, SEO
-  hero_title: string; // the big text in the hero
-  tagline: string;
-  pitch: string;
-  hero_primary_label: string;
-  hero_secondary_label: string;
-  hero_image_path: string;
-  floating_avatar: string; // "on" or "off"
-  bio: string;
-  photo_path: string;
-  accent: string;
-  email: string;
-  x_url: string;
-  telegram_url: string;
-  seo_title: string;
-  seo_description: string;
-  footer_note: string;
-  font_heading: string; // font ids from lib/fonts.ts
-  font_body: string;
-  font_label: string;
-  section_fonts: string; // JSON: { [sectionId]: { heading, body, label } }
-  background_style: string; // "liquid" or "plain"
+  name: string; bio: string; pfp_path: string; pfp_alt: string; hero_primary: string; hero_secondary: string;
+  seo_title: string; seo_description: string; stats_sample: boolean; stats_note: string;
+  talk_intro: string; talk_email: string; talk_subject: string; closing_line: string; closing_em: string;
+  popup_seconds: number; popup_text: string; popup_yes: string; popup_no: string; footer: string;
+  titles: Record<string, string>; nav_labels: Record<string, string>;
 };
 
-export type SiteData = {
-  sections: Section[];
-  items: Item[];
+export type About = { id: string; body: string };
+export type What = { id: string; title: string; body: string };
+export type Stat = { id: string; label: string; value: number; suffix: string };
+export type Thread = { id: string; topic: string; takeaway: string; link: string; button: string };
+export type Motion = { id: string; title: string; image_path: string | null; video_path: string | null; link: string };
+export type Video = { id: string; title: string; length: string; image_path: string | null; link: string };
+export type Build = { id: string; kind: string; title: string; body: string; image_path: string | null; link: string; button: string };
+export type Post = { id: string; project_id: string; title: string; url: string };
+export type Project = { id: string; name: string; logo_path: string | null; posts: Post[] };
+export type NowItem = { id: string; title: string; status: string };
+export type Contact = { id: string; label: string; value: string; href: string };
+
+export type Content = {
   settings: Settings;
-  // true when the sections came from the built-in copy (Supabase not connected yet, empty, or failing)
-  fromSeed: boolean;
-  // where the live page got its content from
-  status: "db" | "no-config" | "empty" | "error";
+  about: About[]; what: What[]; stats: Stat[]; threads: Thread[]; motion: Motion[]; videos: Video[];
+  builds: Build[]; projects: Project[]; now: NowItem[]; contacts: Contact[];
   error?: string;
 };
