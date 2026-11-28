@@ -144,6 +144,8 @@ section[id], footer { scroll-margin-top: 0; }
 .ring-stage .ring-tilt, .ring-stage .ring { pointer-events: none; }
 .ring-stage .rc { pointer-events: auto; }
 .ring-stage .rc.is-back { pointer-events: none; }
+/* Video wheel: a finger on a video card turns the wheel up and down; anywhere else still scrolls the page */
+.vstage .rc { touch-action: none; }
 .rc.is-front { cursor: pointer; }
 .rc:focus-visible { outline: none; }
 .rc:focus-visible .face, .rc:focus-visible .vface { outline: 2px solid var(--terra-deep); outline-offset: 4px; }
