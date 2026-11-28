@@ -1,29 +1,72 @@
-import type { Metadata } from "next";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { LoginForm } from "./LoginForm";
-
-export const metadata: Metadata = { title: "admin login", robots: { index: false } };
+"use client";
+import { useState } from "react";
+import { createClient as createSsrClient } from "@/lib/supabase/browser";
+import { recoveryClient } from "@/lib/supabase/recovery";
+import "../admin.css";
 
 export default function LoginPage() {
-  const configured = isSupabaseConfigured() && !!process.env.ADMIN_EMAIL;
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function login(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    const sb = createSsrClient();
+    const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+    if (error || !data.user) {
+      setBusy(false);
+      setMsg({ text: "That email and password don't match an admin account.", err: true });
+      return;
+    }
+    // proxy.ts decides: the admin goes to the dashboard, anyone else is signed out and stays here.
+    const res = await fetch("/admin/hero", { redirect: "manual", cache: "no-store" });
+    if (res.type === "opaqueredirect" || res.status >= 300) {
+      await sb.auth.signOut();
+      setBusy(false);
+      setMsg({ text: "This account is not allowed into the admin.", err: true });
+      return;
+    }
+    window.location.assign(new URL("/admin", window.location.origin));
+  }
+
+  async function forgot() {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setMsg({ text: "Type your email above first, then tap 'Forgot password'.", err: true });
+      return;
+    }
+    setBusy(true);
+    await recoveryClient().auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/admin/reset` });
+    setBusy(false);
+    setMsg({ text: "If that is the admin email, a reset link is on its way. Open it on any device." });
+  }
+
   return (
-    <main className="flex min-h-screen items-center justify-center px-5">
-      <div className="w-full max-w-sm">
-        <h1 className="mb-8 font-display text-4xl font-semibold">
-          admin<span className="text-accent">.</span>
+    <div className="adm adm-login">
+      <form onSubmit={login} noValidate>
+        <h1>
+          Admin<span>.</span>
         </h1>
-        {configured ? (
-          <LoginForm />
-        ) : (
-          <div className="space-y-3 border border-line p-5 text-sm text-muted">
-            <p className="text-fg">Supabase isn&apos;t connected yet.</p>
-            <p>
-              Add <code>NEXT_PUBLIC_SUPABASE_URL</code>, <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> and <code>ADMIN_EMAIL</code> in
-              Vercel → Settings → Environment Variables, then redeploy. Full steps are in <code>docs/SETUP.md</code>.
-            </p>
-          </div>
-        )}
-      </div>
-    </main>
+        <div className="fld">
+          <label htmlFor="em">Email</label>
+          <input id="em" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </div>
+        <div className="fld">
+          <label htmlFor="pw">Password</label>
+          <input id="pw" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        </div>
+        <button className="btn btn-solid" type="submit" disabled={busy}>
+          {busy ? "Checking..." : "Log in"}
+        </button>
+        <button className="adm-link" type="button" onClick={forgot} disabled={busy}>
+          Forgot password
+        </button>
+        <p className={`adm-msg${msg?.err ? " err" : ""}`} role="status" aria-live="polite">
+          {msg?.text}
+        </p>
+      </form>
+    </div>
   );
 }

@@ -1,0 +1,41 @@
+/* Admin: same sand palette as the site, plain working surfaces. */
+.adm { min-height: 100vh; background: var(--sand-100); color: var(--ink); }
+.adm-top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 12px; padding: 12px var(--gutter); background: var(--sand-50); border-bottom: 1px solid var(--line); }
+.adm-brand { font-family: var(--display); font-weight: 800; font-size: 20px; letter-spacing: -.03em; text-decoration: none; margin-right: auto; }
+.adm-brand span { color: var(--terra); }
+.adm-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 10px var(--gutter); border-bottom: 1px solid var(--line); background: var(--sand-50); scrollbar-width: thin; }
+.adm-tabs a { flex: none; padding: 9px 12px; border-radius: 10px; font-size: 14px; font-weight: 500; text-decoration: none; color: var(--ink-soft); white-space: nowrap; }
+.adm-tabs a:hover { color: var(--ink); background: var(--sand-100); }
+.adm-tabs a[aria-current="page"] { color: var(--sand-50); background: var(--terra-deep); }
+.adm-main { max-width: 900px; margin: 0 auto; padding: 28px var(--gutter) 80px; }
+.adm-h { font-family: var(--display); font-weight: 700; font-size: clamp(26px, 4vw, 36px); letter-spacing: -.02em; color: var(--cobalt); margin-bottom: 6px; }
+.adm-sub { color: var(--ink-soft); margin-bottom: 24px; font-size: 15px; }
+.adm-card { background: rgba(255, 250, 241, .8); border: 1px solid rgba(140, 59, 31, .2); border-radius: 16px; padding: 18px; margin-bottom: 14px; }
+.adm-card h3 { font-family: var(--display); font-size: 18px; letter-spacing: -.01em; margin-bottom: 12px; }
+.adm-row-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.adm-row-head strong { font-family: var(--mono); font-size: 12px; color: var(--ink-soft); margin-right: auto; }
+.adm-grid { display: grid; gap: 12px; }
+.adm .fld input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--terra-deep); }
+.adm .fld.check { display: flex; align-items: center; gap: 10px; }
+.adm .fld textarea { min-height: 90px; }
+.adm .fld textarea.json { font-family: var(--mono); font-size: 13px; min-height: 220px; }
+.adm-hint { font-size: 12.5px; color: var(--ink-soft); }
+.adm-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.adm-msg { font-size: 14px; color: var(--ink-soft); }
+.adm-msg.err { color: #a1260f; }
+.adm .btn { min-height: 40px; }
+.adm .btn-sm { padding: 6px 10px; min-height: 36px; font-size: 13px; }
+.adm .btn-danger { border-color: #a1260f; color: #a1260f; }
+.adm .btn-danger:hover { background: #a1260f; color: var(--sand-50); }
+.adm-media { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.adm-media img, .adm-media video { width: 120px; height: 68px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: var(--sand-200); }
+.adm-media.logo img { width: 68px; height: 68px; object-fit: contain; border-radius: 50%; padding: 8px; background: #fff; }
+.adm-posts { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.adm-posts h4 { font-size: 14px; margin-bottom: 8px; }
+.adm-post { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 0; border-top: 1px solid rgba(140, 59, 31, .12); }
+@media (min-width: 700px) { .adm-post { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; align-items: end; } }
+.adm-login { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+.adm-login form { width: min(400px, 100%); background: var(--sand-50); border: 1px solid var(--line); border-radius: 20px; padding: 28px; display: grid; gap: 14px; box-shadow: 0 20px 50px rgba(90, 45, 20, .18); }
+.adm-login h1 { font-family: var(--display); font-size: 30px; letter-spacing: -.03em; }
+.adm-login h1 span { color: var(--terra); }
+.adm-link { background: none; border: 0; padding: 0; color: var(--terra-deep); text-decoration: underline; font: 500 14px var(--body); cursor: pointer; justify-self: start; min-height: 32px; }
