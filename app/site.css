@@ -271,24 +271,54 @@ a.logo:hover .lf, button.logo:hover .lf, .logo:focus-visible .lf, .logo[aria-exp
 @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 
-/* ---------- Scroll entrances (each section has its own; played once) ---------- */
-.js .rv { transition-property: opacity, transform, filter, text-shadow; transition-duration: var(--rv-dur, 700ms); transition-timing-function: var(--rv-ease, var(--ease)); transition-delay: var(--rv-delay, 0ms); }
-.js .rv-glow { --rv-dur: 1300ms; --rv-ease: ease-out; }
-.js .rv-glow:not(.in) { text-shadow: 0 0 0 rgba(29, 78, 216, 0); }
-.js .rv-rise { --rv-dur: 650ms; opacity: 0; transform: translateY(44px); }
-.js .rv-slide { --rv-dur: 600ms; opacity: 0; transform: translateX(-64px); }
-.js .rv-scale { --rv-dur: 720ms; --rv-ease: cubic-bezier(.34, 1.36, .5, 1); opacity: 0; transform: scale(.82); }
-.js .rv-fade { --rv-dur: 900ms; --rv-ease: ease-out; opacity: 0; }
-.js .rv-focus { --rv-dur: 950ms; --rv-ease: cubic-bezier(.65, 0, .35, 1); opacity: 0; filter: blur(12px); }
-.js .rv-lift { --rv-dur: 600ms; opacity: 0; transform: translateY(22px); }
+/* ---------- Scroll entrances (each section its own; played once, never re-hidden) ----------
+   Restrained on purpose: short rises, soft ease-out, no bounce. The rings stay the loud part. */
+.js .rv { transition-property: opacity, transform, filter, text-shadow; transition-duration: var(--rv-dur, 640ms); transition-timing-function: var(--rv-ease, var(--ease)); transition-delay: var(--rv-delay, 0ms); }
+.js .rv-glow { --rv-dur: 900ms; }
+.js .rv-glow:not(.in) { opacity: 0; transform: translateY(18px); text-shadow: 0 0 0 rgba(29, 78, 216, 0); }
+.js .rv-glow.in { transition-property: opacity, transform, text-shadow; transition-duration: 760ms, 760ms, 1400ms; }
+.js .rv-rise { --rv-dur: 620ms; opacity: 0; transform: translateY(20px); }
+.js .rv-slide { --rv-dur: 640ms; opacity: 0; transform: translateX(-28px); }
+.js .rv-scale { --rv-dur: 700ms; opacity: 0; transform: translateY(14px) scale(.965); }
+.js .rv-fade { --rv-dur: 700ms; --rv-ease: ease-out; opacity: 0; }
+.js .rv-focus { --rv-dur: 820ms; --rv-ease: cubic-bezier(.33, 1, .68, 1); opacity: 0; filter: blur(8px); }
+.js .rv-lift { --rv-dur: 560ms; opacity: 0; transform: translateY(16px); }
 .js .rv.in { opacity: 1; transform: none; filter: none; }
 .js .rv-lines { opacity: 0; }
 .js .rv-lines.split { opacity: 1; }
 .ln { display: block; overflow: hidden; padding-bottom: .16em; margin-bottom: -.16em; }
 .ln-i { display: block; }
-.js .rv-lines .ln-i { transform: translateY(108%); transition: transform 800ms var(--ease) calc(var(--i, 0) * 95ms); }
+.js .rv-lines .ln-i { transform: translateY(108%); transition: transform 760ms var(--ease) calc(var(--i, 0) * 80ms); }
 .js .rv-lines.in .ln-i { transform: none; }
 .js .ring-tilt { opacity: 0; }
+
+/* Stats: the rule draws across, then the row settles on it */
+.stat { position: relative; border-top: 0; }
+.stat::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--line); transform-origin: 0 50%; }
+.js .stat.rv { transition: none; }
+.js .stat.rv::before { transition: transform 900ms var(--ease) var(--rv-delay, 0ms); }
+.js .stat.rv > * { transition: opacity 600ms ease-out calc(var(--rv-delay, 0ms) + 240ms), transform 600ms var(--ease) calc(var(--rv-delay, 0ms) + 240ms); }
+.js .stat.rv:not(.in)::before { transform: scaleX(0); }
+.js .stat.rv:not(.in) > * { opacity: 0; transform: translateY(10px); }
+
+/* Collaborations: logos gather into the diamond from slightly further out */
+.js .proj.rv-gather { transition: opacity 700ms ease-out var(--rv-delay, 0ms), transform 900ms var(--ease) var(--rv-delay, 0ms); }
+.js .proj.rv-gather:not(.in) { opacity: 0; transform: translate(var(--gx, 0px), var(--gy, 0px)) scale(.9); }
+
+/* ---------- The ground drifts through the sand family as each section takes over ---------- */
+/* One fixed warm sand tint; only its opacity changes (cheap, compositor-only). Rings and grain sit above it. */
+.ground { position: absolute; inset: 0; z-index: 0; background: #f1d7b6; mix-blend-mode: multiply; opacity: var(--warm, 0); }
+.bg::before { z-index: 1; }
+.bg::after { z-index: 2; }
+#projects { overflow-x: clip; }
+
+/* ---------- Hero depth: name and portrait part at different rates as you leave ---------- */
+.hero .mark { translate: 0 var(--hy-name, 0px); }
+.hero-pfp { translate: 0 var(--hy-pfp, 0px); }
+
+/* ---------- Closing: the line fills in word by word under the scroll, then holds ---------- */
+.js .closing .cw { opacity: var(--w, 1); transition: opacity 120ms linear; }
+.js .closing em { opacity: var(--em, 1); transform: translateY(calc((1 - var(--em, 1)) * 18px)); }
 
 /* ---------- Desktop ---------- */
 @media (min-width: 860px) {
@@ -351,6 +381,7 @@ a.logo:hover .lf, button.logo:hover .lf, .logo:focus-visible .lf, .logo[aria-exp
   .ind { transition: none; }
   .panel, .popup, .popup-box { animation: none; }
   .fab { transition: opacity 200ms linear; }
+  .hero .mark, .hero-pfp { translate: none; }
 }
 
 /* ---------- Additions for uploaded media ---------- */

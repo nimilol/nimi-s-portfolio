@@ -305,8 +305,10 @@ export function boot(opts: Opts): () => void {
       const text = p.dataset.text || (p.dataset.text = p.textContent || "");
       const words = text.split(" ");
       p.textContent = "";
+      // Measure a few px narrower than the real width so a joined line never re-wraps when rendered.
+      p.style.width = Math.max(0, p.clientWidth - 6) + "px";
       const spans = words.map((w, i) => {
-        const s = el("span", null, w); p.appendChild(s);
+        const s = el("span", null, w); s.style.whiteSpace = "nowrap"; p.appendChild(s);
         if (i < words.length - 1) p.appendChild(document.createTextNode(" "));
         return s;
       });
@@ -318,6 +320,7 @@ export function boot(opts: Opts): () => void {
         lines[lines.length - 1].push(words[i]);
       });
       p.textContent = "";
+      p.style.removeProperty("width");
       lines.forEach((ws, i) => {
         const ln = el("span", "ln"), inner = el("span", "ln-i", ws.join(" "));
         inner.style.setProperty("--i", String(i));
@@ -337,12 +340,23 @@ export function boot(opts: Opts): () => void {
     const tag = (sel: string, kind: string, step: number) =>
       $$(sel).forEach((n) => { n.classList.add("rv", kind); n.dataset.step = String(step || 0); });
     tag(".title", "rv-glow", 0);
-    tag(".step", "rv-rise", 130);
-    tag(".t-row", "rv-slide", 120);
-    tag(".build", "rv-scale", 120);
-    tag(".proj", "rv-fade", 140);
-    tag(".note", "rv-focus", 200);
-    tag(".talk-intro, .c-row, #talkForm", "rv-lift", 110);
+    tag(".step", "rv-rise", 70);            // What I Do: rise, one after another
+    tag(".stat", "rv-draw", 80);            // Stats: the rule draws, then the row settles
+    tag(".t-row", "rv-slide", 80);          // Threads: slide in from the left
+    tag(".build", "rv-scale", 90);          // Builds: settle into place
+    tag(".proj", "rv-gather", 45);          // Collaborations: logos gather into the diamond
+    tag(".note", "rv-focus", 140);          // Working on: come into focus, in order
+    tag(".talk-intro, .c-row, #talkForm", "rv-lift", 70);   // Let's Talk: lift in
+    // Logos start a little further out from the diamond's centre, then gather in.
+    const grid = $("#projGrid");
+    if (grid) {
+      const gw = grid.clientWidth, gh = grid.clientHeight;
+      $$<HTMLElement>(".proj", grid).forEach((li) => {
+        const cx = li.offsetLeft + li.offsetWidth / 2 - gw / 2, cy = li.offsetTop + li.offsetHeight / 2 - gh / 2;
+        li.style.setProperty("--gx", (cx * 0.35).toFixed(1) + "px");
+        li.style.setProperty("--gy", (cy * 0.35).toFixed(1) + "px");
+      });
+    }
 
     const targets = $$(".rv");
     const order = (a: IntersectionObserverEntry, b: IntersectionObserverEntry) => (a.target.compareDocumentPosition(b.target) & 4 ? -1 : 1);
@@ -357,7 +371,7 @@ export function boot(opts: Opts): () => void {
         timers.push(setTimeout(() => t.style.setProperty("--rv-delay", "0ms"), k * st + 1500));
         io.unobserve(t);
       });
-    }, { threshold: 0.2, rootMargin: "0px 0px -5% 0px" });
+    }, { threshold: 0.15, rootMargin: "0px 0px -12% 0px" });
     targets.forEach((t) => io.observe(t));
   })();
 
@@ -480,6 +494,113 @@ export function boot(opts: Opts): () => void {
     }
   }, 500);
   cleanups.push(() => clearInterval(popTimer));
+
+  /* ---------- Drift, hero depth and the closing fill ----------
+     One rAF loop that only runs while something is still settling. Every value is lerped
+     so it glides just behind the scroll instead of snapping to it. Nothing here pins or hijacks scroll. */
+  (function scrollScene() {
+    if (reduced.matches) return;
+    // How warm the ground is under each section (0 = the base sand, 1 = deepest). The rings get the warmest.
+    const GROUND: Record<string, number> = {
+      hero: 0, about: 0.12, what: 0.22, stats: 0.4, threads: 0.5, motion: 0.85, videos: 1,
+      builds: 0.42, projects: 0.28, now: 0.18, closing: 0.6, talk: 0, footer: 0,
+    };
+    const bg = $(".bg"), heroEl = $("#hero"), closing = $<HTMLParagraphElement>(".closing p");
+    const parts = $$<HTMLElement>("[data-sec]").filter((s) => s.id in GROUND);
+    const em = closing ? $<HTMLElement>("em", closing) : null;
+    let words: HTMLElement[] = [];
+
+    // Closing line: wrap each word of the lead text so it can fill in under the scroll.
+    if (closing && document.documentElement.classList.contains("js")) {
+      const original = Array.from(closing.childNodes);
+      original
+        .filter((n) => n.nodeType === Node.TEXT_NODE)
+        .forEach((n) => {
+          const frag = document.createDocumentFragment();
+          (n.textContent || "").split(/(\s+)/).forEach((w) => {
+            if (!w) return;
+            if (/^\s+$/.test(w)) { frag.appendChild(document.createTextNode(w)); return; }
+            const sp = el("span", "cw", w);
+            frag.appendChild(sp);
+            words.push(sp);
+          });
+          n.replaceWith(frag);
+        });
+      cleanups.push(() => {
+        closing.replaceChildren(...original);
+        em?.style.removeProperty("--em");
+        words = [];
+      });
+    }
+
+    const cur = { g: 0, name: 0, pfp: 0, fill: -1 };
+    let raf = 0;
+
+    function targets() {
+      const vh = window.innerHeight, mid = vh * 0.5;
+      // Ground: the section under the middle of the screen, blending into the next over its last 35%.
+      let g = 0;
+      for (let i = 0; i < parts.length; i++) {
+        const r = parts[i].getBoundingClientRect();
+        if (r.top <= mid && r.bottom > mid) {
+          const a = GROUND[parts[i].id];
+          const nx = parts[i + 1] ? GROUND[parts[i + 1].id] : a;
+          const t = clamp(((mid - r.top) / Math.max(1, r.height) - 0.65) / 0.35, 0, 1);
+          g = a + (nx - a) * t;
+          break;
+        }
+      }
+      const y = window.scrollY;
+      const hp = heroEl ? clamp(y / Math.max(1, heroEl.offsetHeight), 0, 1) : 1;
+      let fill = 1;
+      if (closing) {
+        const r = closing.getBoundingClientRect();
+        fill = clamp((vh * 0.92 - r.top) / (vh * 0.5), 0, 1);
+      }
+      // Side by side (desktop): name lifts away, portrait lags behind. Stacked (phone, portrait on top):
+      // both rise, the portrait faster, so the two never converge.
+      const stacked = window.innerWidth < 860;
+      return { g, name: stacked ? -hp * 18 : -hp * 70, pfp: stacked ? -hp * 54 : hp * 46, fill };
+    }
+
+    function apply() {
+      const t = targets();
+      let moving = false;
+      const step = (a: number, b: number, k: number, eps: number) => {
+        const d = b - a;
+        if (Math.abs(d) <= eps) return b;
+        moving = true;
+        return a + d * k;
+      };
+      cur.g = step(cur.g, t.g, 0.1, 0.002);
+      cur.name = step(cur.name, t.name, 0.16, 0.05);
+      cur.pfp = step(cur.pfp, t.pfp, 0.12, 0.05);
+      cur.fill = cur.fill < 0 ? t.fill : step(cur.fill, t.fill, 0.18, 0.002);
+
+      if (bg) {
+        bg.style.setProperty("--warm", cur.g.toFixed(3));
+      }
+      if (heroEl) {
+        heroEl.style.setProperty("--hy-name", cur.name.toFixed(1) + "px");
+        heroEl.style.setProperty("--hy-pfp", cur.pfp.toFixed(1) + "px");
+      }
+      if (words.length) {
+        const n = words.length, span = 1.15; // neighbours overlap so the fill reads as one sweep
+        words.forEach((w, i) => {
+          const local = clamp((cur.fill * (n + span) - i) / span, 0, 1);
+          w.style.setProperty("--w", (0.2 + 0.8 * local).toFixed(3));
+        });
+        em?.style.setProperty("--em", clamp((cur.fill - 0.7) / 0.3, 0, 1).toFixed(3));
+      }
+      raf = moving && !dead ? requestAnimationFrame(apply) : 0;
+    }
+
+    const kick = () => { if (!raf && !dead) raf = requestAnimationFrame(apply); };
+    window.addEventListener("scroll", kick, passive);
+    window.addEventListener("resize", kick, sig);
+    cleanups.push(() => { if (raf) cancelAnimationFrame(raf); });
+    kick();
+  })();
 
   /* ---------- Scroll watching: active link, floating button ---------- */
   const secs = $$("[data-sec]");
