@@ -25,6 +25,55 @@ function Media({ image, video, alt, tag }: { image?: string | null; video?: stri
   return <span className="ph-tag">{tag}</span>;
 }
 
+/* Ring cards: a still frame. Only the card facing the visitor plays its clip (muted), set by behaviour.ts. */
+function RingMedia({ image, video, alt, tag }: { image?: string | null; video?: string | null; alt: string; tag: string }) {
+  if (video)
+    return <video src={mediaUrl(video) + "#t=0.1"} poster={image ? mediaUrl(image) : undefined} muted loop playsInline preload="metadata" aria-hidden="true" />;
+  if (image) return <img src={mediaUrl(image)} alt={alt} decoding="async" loading="lazy" />;
+  return <span className="ph-tag">{tag}</span>;
+}
+
+/* What a card opens in the viewer: an uploaded file, a YouTube/Vimeo embed, an outside link, or the image. */
+function embedUrl(link: string): string | null {
+  try {
+    const u = new URL(link);
+    const host = u.hostname.replace(/^www\.|^m\./, "");
+    let id = "";
+    if (host === "youtu.be") id = u.pathname.slice(1);
+    else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+      id = u.searchParams.get("v") || (u.pathname.match(/^\/(?:shorts|embed|live)\/([^/?]+)/)?.[1] ?? "");
+    }
+    if (id && /^[\w-]{6,20}$/.test(id)) return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1`;
+    if (host === "vimeo.com" || host === "player.vimeo.com") {
+      const v = u.pathname.match(/(\d{5,})/)?.[1];
+      if (v) return `https://player.vimeo.com/video/${v}?autoplay=1`;
+    }
+  } catch {}
+  return null;
+}
+function playable(video: string | null, link: string, image: string | null, title: string) {
+  const base = { "data-title": title, "data-poster": image ? mediaUrl(image) : "" };
+  if (video) return { ...base, "data-kind": "video", "data-src": mediaUrl(video) };
+  const embed = link ? embedUrl(link) : null;
+  if (embed) return { ...base, "data-kind": "embed", "data-src": embed };
+  if (link && isExternal(link)) return { ...base, "data-kind": "link", "data-src": link };
+  if (image) return { ...base, "data-kind": "image", "data-src": mediaUrl(image) };
+  return { ...base, "data-kind": "none", "data-src": "" };
+}
+
+function RingControls({ label }: { label: string }) {
+  return (
+    <div className="ring-ctrl">
+      <button type="button" className="ring-btn" data-dir="-1" aria-label={`Previous in ${label}`}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+      </button>
+      <button type="button" className="ring-btn" data-dir="1" aria-label={`Next in ${label}`}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+      </button>
+    </div>
+  );
+}
+
 export default function Site({ c }: { c: Content }) {
   const s = c.settings;
   const title = (id: SectionId) => s.titles[id] ?? "";
@@ -177,64 +226,60 @@ export default function Site({ c }: { c: Content }) {
         )}
 
         {has.motion && (
-          <section className="ring-sec" id="motion" data-sec>
-            <div className="ring-sticky">
-              <div className="wrap ring-head">
-                <h2 className="title">{title("motion")}</h2>
-              </div>
-              <div className="ring-stage" id="mStage">
-                <div className="ring-tilt">
-                  <div className="ring" id="ring">
-                    {c.motion.map((m, i) => {
-                      const face = (
-                        <div className={`face ph tone-${i % 4}`} style={{ "--d": delay(i) } as Vars}>
-                          <Media image={m.image_path} video={m.video_path} alt={m.title} tag="16:9" />
-                          <figcaption className="cap">{m.title}</figcaption>
-                        </div>
-                      );
-                      return m.link ? (
-                        <a className="rc" key={m.id} {...linkProps(m.link)} aria-label={m.title} draggable={false}>
-                          <figure style={{ margin: 0 }}>{face}</figure>
-                        </a>
-                      ) : (
-                        <figure className="rc" key={m.id}>
-                          {face}
-                        </figure>
-                      );
-                    })}
-                  </div>
+          <section className="s ring-sec" id="motion" data-sec>
+            <div className="wrap ring-head">
+              <h2 className="title">{title("motion")}</h2>
+            </div>
+            <div className="ring-stage" id="mStage" aria-roledescription="carousel" aria-label={title("motion")}>
+              <div className="ring-tilt">
+                <div className="ring" id="ring">
+                  {c.motion.map((m, i) => (
+                    <div className="rc" key={m.id} role="button" tabIndex={-1} aria-label={`Play ${m.title}`} {...playable(m.video_path, m.link, m.image_path, m.title)}>
+                      <div className={`face ph tone-${i % 4}`} style={{ "--d": delay(i) } as Vars}>
+                        <RingMedia image={m.image_path} video={m.video_path} alt={m.title} tag="16:9" />
+                        <span className="cap">{m.title}</span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
+            <RingControls label={title("motion")} />
           </section>
         )}
 
         {has.videos && (
-          <section className="ring-sec" id="videos" data-sec>
-            <div className="ring-sticky">
-              <div className="wrap ring-head">
-                <h2 className="title">{title("videos")}</h2>
-              </div>
-              <div className="ring-stage vstage" id="vStage">
-                <div className="ring-tilt">
-                  <div className="ring ring-v" id="vring">
-                    {c.videos.map((v, i) => (
-                      <a className="rc" key={v.id} {...linkProps(v.link)} aria-label={`${v.title || "Video"}${v.length ? ", " + v.length : ""}`} draggable={false}>
-                        <div className="vface">
-                          <div className="thumb ph" style={{ "--d": delay(i + 2) } as Vars}>
-                            <Media image={v.image_path} alt={v.title} tag="Thumbnail 16:9" />
-                          </div>
-                          <span className="play" />
-                          <span className="len">{v.length || "00:00"}</span>
-                          <span className="v-cap">{v.title}</span>
-                          <span className="bar" />
+          <section className="s ring-sec" id="videos" data-sec>
+            <div className="wrap ring-head">
+              <h2 className="title">{title("videos")}</h2>
+            </div>
+            <div className="ring-stage vstage" id="vStage" aria-roledescription="carousel" aria-label={title("videos")}>
+              <div className="ring-tilt">
+                <div className="ring ring-v" id="vring">
+                  {c.videos.map((v, i) => (
+                    <div
+                      className="rc"
+                      key={v.id}
+                      role="button"
+                      tabIndex={-1}
+                      aria-label={`Play ${v.title || "video"}${v.length ? ", " + v.length : ""}`}
+                      {...playable(v.video_path, v.link, v.image_path, v.title)}
+                    >
+                      <div className="vface">
+                        <div className="thumb ph" style={{ "--d": delay(i + 2) } as Vars}>
+                          <RingMedia image={v.image_path} alt={v.title} tag="Thumbnail 16:9" />
                         </div>
-                      </a>
-                    ))}
-                  </div>
+                        <span className="play" />
+                        <span className="len">{v.length || "00:00"}</span>
+                        <span className="v-cap">{v.title}</span>
+                        <span className="bar" />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
+            <RingControls label={title("videos")} />
           </section>
         )}
 
@@ -383,6 +428,24 @@ export default function Site({ c }: { c: Content }) {
           </button>
         </div>
         <div id="panelForm" />
+      </div>
+
+      <div className="viewer" id="viewer" hidden>
+        <div className="viewer-box" role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
+          <div className="viewer-media" id="viewerMedia" />
+          <div className="viewer-bar">
+            <p id="viewerTitle" />
+            <a className="btn" id="viewerOpen" target="_blank" rel="noopener" hidden>
+              Open video
+            </a>
+            <button type="button" className="x viewer-fs" id="viewerFs" aria-label="Full screen" title="Full screen">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+            </button>
+            <button type="button" className="x" id="viewerClose" aria-label="Close">
+              &times;
+            </button>
+          </div>
+        </div>
       </div>
 
       <div className="popup" id="popup" hidden>

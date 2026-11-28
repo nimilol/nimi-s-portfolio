@@ -134,13 +134,19 @@ section[id], footer { scroll-margin-top: 0; }
 .t-go { justify-self: start; margin-top: 4px; }
 
 /* ---------- 6. Motion ring (the peak) ---------- */
-.ring-sec { height: 260vh; padding: 0; scroll-margin-top: 0; }
-.ring-sticky { position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; overflow: hidden; }
-.ring-sticky::before { content: ""; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(180deg, transparent 0%, rgba(180, 80, 45, .12) 22%, rgba(180, 80, 45, .16) 78%, transparent 100%); }
-.ring-head { padding-top: var(--nav-clear); }
+.ring-sec { position: relative; overflow: hidden; overflow: clip; }
+.ring-sec::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, rgba(180, 80, 45, .1) 24%, rgba(180, 80, 45, .13) 76%, transparent 100%); }
 .ring-head .title { margin-bottom: 0; }
-.ring-stage { flex: 1; min-height: 0; display: grid; place-items: center; perspective: 1500px; perspective-origin: 50% 36%; }
+.ring-stage { position: relative; height: clamp(260px, 31vw, 430px); display: grid; place-items: center; perspective: 1500px; perspective-origin: 50% 36%;
+  touch-action: pan-y; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.ring-stage.is-dragging { cursor: grabbing; }
+.ring-stage .ring-tilt, .ring-stage .ring { pointer-events: none; }
+.ring-stage .rc { pointer-events: auto; }
+.ring-stage .rc.is-back { pointer-events: none; }
+.rc.is-front { cursor: pointer; }
+.rc:focus-visible { outline: none; }
+.rc:focus-visible .face, .rc:focus-visible .vface { outline: 2px solid var(--terra-deep); outline-offset: 4px; }
 .ring-tilt { transform-style: preserve-3d; transform: rotateX(-14deg); }
 .ring { position: relative; transform-style: preserve-3d; width: var(--cw); aspect-ratio: 16 / 9; --cw: clamp(210px, 30vw, 360px); }
 .rc { position: absolute; inset: 0; display: block; }
@@ -151,9 +157,9 @@ section[id], footer { scroll-margin-top: 0; }
 .rc .cap { position: absolute; left: 14px; right: 14px; bottom: 12px; font-family: var(--display); font-weight: 700; font-size: 17px; letter-spacing: -.01em; z-index: 1; }
 
 /* ---------- 7. Videos: a vertical wheel, turning up and down ---------- */
-.vstage { perspective: 1400px; perspective-origin: 50% 50%; }
+.vstage { height: clamp(380px, 64vw, 620px); height: clamp(380px, min(64vw, 72svh), 620px); perspective: 1400px; perspective-origin: 50% 50%; }
 .vstage .ring-tilt { transform: rotateY(-12deg); }
-.vstage .ring { --cw: clamp(230px, min(78vw, 50svh), 520px); }
+.vstage .ring { --cw: clamp(230px, min(78vw, 46svh), 500px); }
 .vface { position: absolute; inset: 0; overflow: hidden; border-radius: 14px; background: #2b1a12; border: 1px solid rgba(255, 255, 255, .28); box-shadow: 0 22px 46px rgba(90, 45, 20, .32), 0 2px 6px rgba(90, 45, 20, .22); }
 .thumb { position: absolute; inset: 0; background: linear-gradient(135deg, #5a2f20, #a05b3d); color: var(--sand-50); }
 .play { position: absolute; z-index: 2; left: 50%; top: 50%; width: 15%; aspect-ratio: 1; min-width: 40px; max-width: 66px; transform: translate(-50%, -50%); border-radius: 50%; display: grid; place-items: center;
@@ -320,6 +326,32 @@ a.logo:hover .lf, button.logo:hover .lf, .logo:focus-visible .lf, .logo[aria-exp
 .js .closing .cw { opacity: var(--w, 1); transition: opacity 120ms linear; }
 .js .closing em { opacity: var(--em, 1); transform: translateY(calc((1 - var(--em, 1)) * 18px)); }
 
+/* ---------- Ring controls: back / next ---------- */
+.ring-ctrl { display: flex; justify-content: center; gap: 12px; margin-top: 8px; }
+.ring-btn { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 14px; cursor: pointer; color: var(--terra-deep);
+  background: rgba(255, 250, 241, .7); border: 1px solid rgba(140, 59, 31, .35); transition: background 150ms ease, color 150ms ease, transform 120ms ease; }
+.ring-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ring-btn:hover { background: var(--terra-deep); color: var(--sand-50); }
+.ring-btn:active { transform: translateY(1px); }
+
+/* ---------- Viewer: the picked card, slightly larger, with sound ---------- */
+.viewer { position: fixed; z-index: 70; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(42, 26, 17, .62); animation: fadein 200ms ease both; }
+.viewer[hidden] { display: none; }
+.viewer-box { width: min(960px, 100%); padding: 10px; border-radius: 22px; background: var(--sand-50); box-shadow: 0 30px 80px rgba(42, 26, 17, .45); animation: grow 260ms var(--ease) both; }
+.viewer-media { position: relative; aspect-ratio: 16 / 9; width: min(100%, calc((100svh - 150px) * 16 / 9)); margin: 0 auto; overflow: hidden; border-radius: 14px; background: #1f130c; }
+.viewer-media video, .viewer-media iframe, .viewer-media img { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+.viewer-media video, .viewer-media img { object-fit: contain; background: #1f130c; }
+.viewer-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--sand-100); font-family: var(--mono); font-size: 14px; }
+.viewer-bar { display: flex; align-items: center; gap: 10px; padding: 12px 6px 4px 8px; }
+.viewer-bar p { margin-right: auto; min-width: 0; font-family: var(--display); font-weight: 700; font-size: 19px; letter-spacing: -.01em; line-height: 1.2; overflow-wrap: anywhere; }
+.viewer-bar .x { flex: none; width: 44px; height: 44px; display: grid; place-items: center; }
+.viewer-fs svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.viewer-bar .x[hidden], .viewer-bar .btn[hidden] { display: none; }
+html.viewer-open { overflow: hidden; }
+@keyframes grow { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+@media (max-width: 599px) { .viewer { padding: 12px; } .viewer-box { padding: 8px; border-radius: 18px; } .viewer-bar p { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { .viewer, .viewer-box { animation: none; } }
+
 /* ---------- Desktop ---------- */
 @media (min-width: 860px) {
   .about-body { margin-left: clamp(0px, 14vw, 200px); }
@@ -356,7 +388,6 @@ a.logo:hover .lf, button.logo:hover .lf, .logo:focus-visible .lf, .logo[aria-exp
   .bio { margin: 22px auto 26px; }
   .cta-row { justify-content: center; }
   .s { scroll-margin-top: 8px; }
-  .ring-head { padding-top: 32px; }
 }
 @media (max-width: 899px) {
   :root { --nav-clear: 28px; }
